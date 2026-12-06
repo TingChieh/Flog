@@ -52,23 +52,34 @@ SUPPORTED_ISOLATION_LEVELS = frozenset({
     'READ COMMITTED', 'READ UNCOMMITTED', 'REPEATABLE READ',
     'SERIALIZABLE', 'AUTOCOMMIT',
 })
+# Recycle idle MySQL/MariaDB connections well before default wait_timeout (28800s)
+# and common 1-hour overrides so long-lived gunicorn workers do not hold stale sessions.
+MYSQL_POOL_RECYCLE_SECONDS = 1800
 
 
-def db_engine_options(database_url):
-    """Engine options for SQLAlchemy, defaulting MySQL/MariaDB to READ COMMITTED.
+def db_engine_options(database_url: str) -> dict[str, bool | int | str]:
+    """Engine options for SQLAlchemy, tuned for MySQL/MariaDB resilience and isolation.
 
-    MariaDB 11.4+ enables innodb_snapshot_isolation under REPEATABLE READ,
-    which raises error 1020 on concurrent read-then-update paths (post views,
-    last_seen, draft saves). SQLite keeps its own default.
+    MySQL/MariaDB enables ``pool_pre_ping`` and ``pool_recycle`` so long-lived
+    gunicorn workers transparently replace pooled connections dropped by a
+    database restart or idle timeout instead of failing the next request.
+    MySQL/MariaDB also defaults to ``READ COMMITTED`` because MariaDB 11.4+
+    enables ``innodb_snapshot_isolation`` under ``REPEATABLE READ``, which
+    raises error 1020 on concurrent read-then-update paths (post views,
+    last_seen, draft saves). SQLite keeps its own defaults.
     """
     level = os.environ.get('DB_ISOLATION_LEVEL', '').strip()
-    if level:
-        if level not in SUPPORTED_ISOLATION_LEVELS:
-            raise ValueError('Invalid DB_ISOLATION_LEVEL')
-        return {'isolation_level': level}
+    if level and level not in SUPPORTED_ISOLATION_LEVELS:
+        raise ValueError('Invalid DB_ISOLATION_LEVEL')
+
+    options: dict[str, bool | int | str] = {}
     if make_url(database_url).get_backend_name() in ('mysql', 'mariadb'):
-        return {'isolation_level': 'READ COMMITTED'}
-    return {}
+        options['pool_pre_ping'] = True
+        options['pool_recycle'] = MYSQL_POOL_RECYCLE_SECONDS
+        options['isolation_level'] = level or 'READ COMMITTED'
+    elif level:
+        options['isolation_level'] = level
+    return options
 
 
 class Config:
