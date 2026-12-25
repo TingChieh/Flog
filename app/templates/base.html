@@ -54,6 +54,9 @@
       gtag('config', '{{ config.GA_MEASUREMENT_ID }}');
     </script>
     {% endif %}
+    {% if config.UMAMI_SCRIPT_URL and config.UMAMI_WEBSITE_ID %}
+    <script defer src="{{ config.UMAMI_SCRIPT_URL }}" data-website-id="{{ config.UMAMI_WEBSITE_ID }}"></script>
+    {% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/5.3.3/bootstrap.min.css') }}">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='fonts/source-serif-4-normal-latin.woff2') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='fonts/article-fonts.css') }}">

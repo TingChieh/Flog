@@ -139,6 +139,8 @@ flask run                            # http://127.0.0.1:5000
 | `BACKUP_ALERT_WEBHOOK` | 否 | `scripts/backup_r2.sh` 失败时发送 JSON 告警的 HTTP(S) Webhook 地址；配置了 `MAIL_SERVER` 与 `ADMIN_EMAILS` 时同时发送邮件告警 |
 | `GTM_ID` | 否 | Google Tag Manager 容器 ID（形如 `GTM-XXXXXXX`），不设置则不加载 |
 | `GA_MEASUREMENT_ID` | 否 | Google Analytics 测量 ID（形如 `G-XXXXXXXXXX`），不设置则不加载 |
+| `UMAMI_SCRIPT_URL` | 否 | 自建 Umami 的脚本地址（`https://` 开头），与 `UMAMI_WEBSITE_ID` 都设置才加载 |
+| `UMAMI_WEBSITE_ID` | 否 | Umami 中该网站的 ID（UUID） |
 
 不要提交 `.env`、数据库、日志、上传文件或生产数据。
 

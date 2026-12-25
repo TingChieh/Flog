@@ -28,6 +28,12 @@ def analytics_id(name, pattern):
     return value if re.fullmatch(pattern, value) else None
 
 
+def analytics_script_url(name):
+    """An optional https address of a self-hosted tracker script."""
+    value = os.environ.get(name, '').strip()
+    return value if re.fullmatch(r'https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9._/-]+', value) else None
+
+
 def display_timezone():
     """Zone used to show dates; the site is Chinese, so China time by default."""
     name = os.environ.get('DISPLAY_TIMEZONE', '').strip() or 'Asia/Shanghai'
@@ -116,6 +122,9 @@ class Config:
     BABEL_DEFAULT_TIMEZONE = DISPLAY_TIMEZONE
     GTM_ID = analytics_id('GTM_ID', r'GTM-[A-Z0-9]{4,20}')
     GA_MEASUREMENT_ID = analytics_id('GA_MEASUREMENT_ID', r'G-[A-Z0-9]{4,20}')
+    UMAMI_SCRIPT_URL = analytics_script_url('UMAMI_SCRIPT_URL')
+    UMAMI_WEBSITE_ID = analytics_id(
+        'UMAMI_WEBSITE_ID', r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}')
     UPLOAD_FOLDER = resolve_project_path(os.environ.get(
         'UPLOAD_FOLDER', str(basedir / 'instance' / 'uploads')))
     # The public address of this site, used where a link must leave the

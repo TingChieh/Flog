@@ -52,6 +52,7 @@ def test_analytics_is_off_by_default(client):
     assert 'googletagmanager' not in html
     assert 'gtag(' not in html
     assert 'dataLayer' not in html
+    assert 'data-website-id' not in html
 
 
 def test_tag_manager_loads_only_when_configured(client, application):
@@ -70,9 +71,22 @@ def test_google_tag_loads_only_when_configured(client, application):
     assert 'gtm.js' not in html
 
 
+UMAMI_URL = 'https://stats.example.com/script.js'
+UMAMI_ID = '00000000-0000-4000-8000-000000000000'
+
+
+def test_umami_loads_only_when_fully_configured(client, application):
+    application.config['UMAMI_WEBSITE_ID'] = UMAMI_ID
+    assert 'data-website-id' not in page(client)
+    application.config['UMAMI_SCRIPT_URL'] = UMAMI_URL
+    assert f'<script defer src="{UMAMI_URL}" data-website-id="{UMAMI_ID}"></script>' in page(client)
+
+
 @pytest.fixture(autouse=True)
 def _reset_analytics_config(application):
     yield
+    application.config.pop('UMAMI_SCRIPT_URL', None)
+    application.config.pop('UMAMI_WEBSITE_ID', None)
     application.config.pop('GTM_ID', None)
     application.config.pop('GA_MEASUREMENT_ID', None)
 
@@ -82,34 +96,48 @@ def _reset_analytics_config(application):
 def load_config(tmp_path, **env):
     shutil.copy2(ROOT / 'config.py', tmp_path / 'config.py')
     environment = {k: v for k, v in os.environ.items()
-                   if k not in ('GTM_ID', 'GA_MEASUREMENT_ID')}
+                   if k not in ('GTM_ID', 'GA_MEASUREMENT_ID',
+                                'UMAMI_SCRIPT_URL', 'UMAMI_WEBSITE_ID')}
     environment.update(env)
     result = subprocess.run(
         [sys.executable, '-c',
          'import json; from config import Config; '
-         'print(json.dumps({"gtm": Config.GTM_ID, "ga": Config.GA_MEASUREMENT_ID}))'],
+         'print(json.dumps({"gtm": Config.GTM_ID, "ga": Config.GA_MEASUREMENT_ID, '
+         '"umami": [Config.UMAMI_SCRIPT_URL, Config.UMAMI_WEBSITE_ID]}))'],
         cwd=tmp_path, env=environment, check=True, capture_output=True, text=True)
     return json.loads(result.stdout)
 
 
 def test_config_defaults_to_no_analytics(tmp_path):
-    assert load_config(tmp_path) == {'gtm': None, 'ga': None}
+    assert load_config(tmp_path) == {'gtm': None, 'ga': None, 'umami': [None, None]}
 
 
 def test_config_accepts_well_formed_ids(tmp_path):
     assert load_config(tmp_path, GTM_ID='GTM-ABC123', GA_MEASUREMENT_ID='G-ABC123XYZ') == {
-        'gtm': 'GTM-ABC123', 'ga': 'G-ABC123XYZ'}
+        'gtm': 'GTM-ABC123', 'ga': 'G-ABC123XYZ', 'umami': [None, None]}
+
+
+def test_config_accepts_well_formed_umami_settings(tmp_path):
+    config = load_config(tmp_path, UMAMI_SCRIPT_URL=UMAMI_URL, UMAMI_WEBSITE_ID=UMAMI_ID)
+    assert config['umami'] == [UMAMI_URL, UMAMI_ID]
+
+
+@pytest.mark.parametrize('bad', ['http://stats.example.com/script.js', 'javascript:alert(1)',
+                                 'https://stats.example.com/"><script>', 'not-a-uuid'])
+def test_config_drops_malformed_umami_settings(tmp_path, bad):
+    assert load_config(tmp_path, UMAMI_SCRIPT_URL=bad, UMAMI_WEBSITE_ID=bad)['umami'] == [None, None]
 
 
 @pytest.mark.parametrize('bad', ["GTM-'];alert(1);//", 'gtm-abc', 'G-ABC', '<script>', 'GTM-'])
 def test_config_drops_malformed_ids(tmp_path, bad):
     assert load_config(tmp_path, GTM_ID=bad, GA_MEASUREMENT_ID=bad) == {
-        'gtm': None, 'ga': None}
+        'gtm': None, 'ga': None, 'umami': [None, None]}
 
 
 def test_env_example_documents_the_optional_ids():
     text = (ROOT / '.env.example').read_text()
     assert '# GTM_ID=' in text and '# GA_MEASUREMENT_ID=' in text
+    assert '# UMAMI_SCRIPT_URL=' in text and '# UMAMI_WEBSITE_ID=' in text
 
 
 # --- third-party artwork is gone ------------------------------------------------------
